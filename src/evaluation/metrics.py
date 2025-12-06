@@ -10,20 +10,25 @@ from sklearn.metrics import (accuracy_score, precision_score, recall_score,
                            roc_curve, auc, precision_recall_curve)
 from sklearn.preprocessing import label_binarize
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
 class MetricsCalculator:
     """Classe pour calculer et visualiser les métriques de performance"""
     
-    def __init__(self, class_names=None):
+    
+    def __init__(self, class_names=None, output_dir="results/metrics"):
         """
         Initialise le calculateur de métriques
         
         Args:
             class_names (list): Noms des classes
+            output_dir (str): Répertoire pour sauvegarder les plots et rapports
         """
         self.class_names = class_names
+        self.output_dir = output_dir
+        os.makedirs(self.output_dir, exist_ok=True)
         
     def calculate_all_metrics(self, y_true, y_pred, y_proba=None):
         """
@@ -52,7 +57,7 @@ class MetricsCalculator:
         
         return metrics
     
-    def plot_confusion_matrix(self, y_true, y_pred, model_name, figsize=(12, 10)):
+    def plot_confusion_matrix(self, y_true, y_pred, model_name, figsize=(12, 10), save = False):
         """
         Trace la matrice de confusion
         
@@ -73,7 +78,15 @@ class MetricsCalculator:
         plt.ylabel('Vraies étiquettes')
         plt.xlabel('Étiquettes prédites')
         plt.tight_layout()
+
+        if save:
+            path = os.path.join(self.output_dir, f"{model_name}_confusion_matrix.png")
+            plt.savefig(path)
+            logger.info(f"Matrice de confusion sauvegardée: {path}")
+        
         plt.show()
+        plt.close()
+
         
         return cm
     
@@ -129,18 +142,39 @@ class MetricsCalculator:
         
         return roc_auc
     
-    def generate_classification_report(self, y_true, y_pred):
+    def generate_classification_report(self, y_true, y_pred, sort_by="f1-score", ascending=True):
         """
-        Génère un rapport de classification détaillé
-        
+        Génère un rapport de classification détaillé et ordonné.
+
         Args:
-            y_true (array): Labels réels
-            y_pred (array): Labels prédits
-            
+            y_true (array): Vérités terrain
+            y_pred (array): Prédictions
+            sort_by (str): "precision", "recall", "f1-score" ou "support"
+            ascending (bool): True = du pire au meilleur (par défaut)
+        
         Returns:
-            str: Rapport de classification
+            pd.DataFrame: Rapport de classification ordonné
         """
-        return classification_report(y_true, y_pred, target_names=self.class_names, zero_division=0)
+
+        # Request the output as a dictionary
+        report_dict = classification_report(
+            y_true,
+            y_pred,
+            target_names=self.class_names,
+            zero_division=0,
+            output_dict=True
+        )
+
+        # Df
+        df = pd.DataFrame(report_dict).transpose()
+
+        
+        per_class_df = df[~df.index.isin(["accuracy", "macro avg", "weighted avg"])]
+
+        # Trie
+        per_class_df = per_class_df.sort_values(by=sort_by, ascending=ascending)
+
+        return per_class_df
     
     def plot_feature_importance(self, model, feature_names, top_n=20, figsize=(10, 8)):
         """

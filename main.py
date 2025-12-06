@@ -101,12 +101,12 @@ class LeafClassificationProject:
         logger.info("=== INITIALISATION DES MODÈLES ===")
 
         model_configs = {
-            'random_forest': {'n_estimators': 100},
-            'svm': {'C': 1.0, 'kernel': 'rbf'},
-            'knn': {'n_neighbors': 5},
-            'logistic_regression': {'C': 1.0},
-            'mlp': {'hidden_layer_sizes': (100,)},
-            'naive_bayes': {'model_type': 'gaussian'},  # ✅ ajouté ici
+            # 'random_forest': {'n_estimators': 100},
+            # 'svm': {'C': 1.0, 'kernel': 'rbf'},
+            # 'knn': {'n_neighbors': 5},
+            'logistic_regression': {'C': 1.0}#,
+            # 'mlp': {'hidden_layer_sizes': (100,)},
+            # 'naive_bayes': {'model_type': 'gaussian'},  # ✅ ajouté ici
         }
 
         for model_name, params in model_configs.items():
@@ -238,6 +238,19 @@ class LeafClassificationProject:
     def evaluate_models(self):
         """Évalue tous les modèles sur l'ensemble de test"""
         logger.info("=== ÉVALUATION DES MODÈLES ===")
+        results_dir = Path("results/metrics")
+        results_dir.mkdir(exist_ok=True)
+
+        # Dossiers pour organisation
+        reports_dir = results_dir / "classification_reports"
+        predictions_dir = results_dir / "per_image_predictions"
+        confusions_dir = results_dir / "confusions"
+
+        reports_dir.mkdir(exist_ok=True)
+        predictions_dir.mkdir(exist_ok=True)
+        confusions_dir.mkdir(exist_ok=True)
+        
+        
 
         # S'assurer que le calculateur de métriques existe
         if self.metrics_calculator is None:
@@ -285,13 +298,77 @@ class LeafClassificationProject:
                 # Rapport de classification lisible
                 report = self.metrics_calculator.generate_classification_report(
                     self.y_test_encoded,
-                    y_pred
+                    y_pred,
+                    sort_by="f1-score",
+                    ascending=True
                 )
-                self.results[model_name]["classification_report"] = report
+                # self.results[model_name]["classification_report"] = report
 
+
+
+                report_path = reports_dir / f"{model_name}_classification_report.csv"
+
+                report.to_csv(report_path, index=True)
+
+                logger.info(f"Classification report saved to {report_path}")
+              
                 logger.info(
                     f"{model_name} - Accuracy test: {metrics['test_accuracy']:.4f}"
                 )
+
+                # Decoder labels pour obtenir nom de class
+                true_labels = self.preprocessor.label_encoder.inverse_transform(self.y_test_encoded)
+                pred_labels = self.preprocessor.label_encoder.inverse_transform(y_pred)
+
+                # Confidence score (max de predict_proba)
+                if y_proba is not None:
+                    confidence = y_proba.max(axis=1)
+                else:
+                    confidence = [None] * len(y_pred)
+
+                # Constuire dataframe
+                predictions_df = pd.DataFrame({
+                    "id": self.data_loader.ids_test.reset_index(drop=True),
+                    "true_label": true_labels,
+                    "pred_label": pred_labels,
+                    "correct": (true_labels == pred_labels).astype(int),
+                    "confidence": confidence
+                })
+
+                # Trie: pire → meilleur basé sur correctness et apres confidence
+                predictions_df = predictions_df.sort_values(
+                    by=["correct", "confidence"],
+                    ascending=[True, True]
+                )
+
+                # Ajouter type d'erreur
+                predictions_df["mistake_type"] = predictions_df.apply(
+                    lambda row: f"{row['true_label']} → {row['pred_label']}"
+                    if row["correct"] == 0 else "",
+                    axis=1
+                )
+
+                # Sauvegarder CSV
+                pred_path = predictions_dir / f"{model_name}_per_image_predictions.csv"
+                predictions_df.to_csv(pred_path, index=False)
+                logger.info(f"Per-image predictions saved to {pred_path}")
+
+                # Sauvegarder predictions (déja triées)
+                pred_path = results_dir / f"{model_name}_per_image_predictions.csv"
+                predictions_df.to_csv(pred_path, index=False)
+
+                # Construire résumé des confusions (vrai → predit)
+                confusions = (
+                    predictions_df[predictions_df["correct"] == 0]
+                    .groupby(["true_label", "pred_label"])
+                    .size()
+                    .reset_index(name="count")
+                    .sort_values("count", ascending=False)
+                )
+
+                confusion_path = confusions_dir / f"{model_name}_confusions.csv"
+                confusions.to_csv(confusion_path, index=False)
+                logger.info(f"Confusion table saved to {confusion_path}")
 
             except Exception as e:
                 logger.error(f"Erreur lors de l'évaluation de {model_name}: {e}")
@@ -407,7 +484,7 @@ def main():
     
     # Exécution de l'analyse complète
     results,cv_results_df = project.run_complete_analysis()
-    display(cv_results_df)
+    print(cv_results_df)
     print("\n" + "="*80)
     print("ANALYSE TERMINÉE AVEC SUCCÈS!")
     print("="*80)
@@ -418,4 +495,4 @@ def main():
     print(f"Accuracy sur le test set: {best_model['Accuracy (Test)']:.4f}")
 
 if __name__ == "__main__":
-    main()
+    main()  

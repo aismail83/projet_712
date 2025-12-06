@@ -26,6 +26,9 @@ class DataLoader:
         self.test_data = None
         self.features = None
         self.target = None
+        self.ids = None
+        self.ids_train = None
+        self.ids_test = None
         
     def load_data(self, train_file="train.csv", test_file="test.csv"):
         """
@@ -78,8 +81,9 @@ class DataLoader:
         if target_column not in self.train_data.columns:
             raise ValueError(f"Colonne cible '{target_column}' non trouvée")
             
-        # Séparer features et target
+        # Séparer features et target et maintenir ids pour visualisation d'images mal classifiées
         self.target = self.train_data[target_column]
+        self.ids = self.train_data["id"]
         self.features = self.train_data.drop(columns=[target_column, "id"])
         
         logger.info(f"Nombre de features: {len(self.features.columns)}")
@@ -89,7 +93,7 @@ class DataLoader:
     
     def split_data(self, X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE):
         """
-        Divise les données en ensembles d'entraînement et de test
+        Divise les données en ensembles d'entraînement, de test et conserve les IDs.
         
         Args:
             X (pd.DataFrame): Features
@@ -100,12 +104,17 @@ class DataLoader:
         Returns:
             tuple: (X_train, X_test, y_train, y_test)
         """
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, 
+        X_train, X_test, y_train, y_test, ids_train, ids_test = train_test_split(
+            X, 
+            y, 
+            self.ids,
             test_size=test_size, 
             random_state=random_state,
             stratify=y
         )
+
+        self.ids_train = ids_train.reset_index(drop=True)
+        self.ids_test = ids_test.reset_index(drop=True)
         
         logger.info(f"Train set: {X_train.shape}, Test set: {X_test.shape}")
         return X_train, X_test, y_train, y_test
