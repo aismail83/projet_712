@@ -20,7 +20,7 @@ class DataLoader:
         
         Args:
             data_path (str): Chemin vers le répertoire des données
-        """
+        """ 
         self.data_path = Path(data_path) if data_path else RAW_DATA_DIR
         self.train_data = None
         self.test_data = None
@@ -63,6 +63,31 @@ class DataLoader:
         except FileNotFoundError as e:
             logger.error(f"Erreur lors du chargement des données: {e}")
             raise
+    def build_species_to_images_mapping(self):
+        """
+        Crée un dictionnaire mappant chaque espèce à la liste des IDs d'images
+        (pour train + test si test a des labels).
+        
+        Returns:
+            dict: {species_name: [id1, id2, ...]}
+        """
+        if self.train_data is None:
+            raise ValueError("Les données doivent être chargées d'abord")
+
+        mapping = self.train_data.groupby("species")["id"].apply(list).to_dict()
+
+        if self.test_data is not None and "species" in self.test_data.columns:
+            test_mapping = self.test_data.groupby("species")["id"].apply(list).to_dict()
+            # Fusionner les deux dictionnaires
+            for species, ids in test_mapping.items():
+                if species in mapping:
+                    mapping[species].extend(ids)
+                else:
+                    mapping[species] = ids
+
+        self.species_to_images = mapping
+        logger.info(f"Mapping espèces --> images créé pour {len(mapping)} classes")
+        return mapping
     
     def prepare_features_target(self, target_column="species"):
         """

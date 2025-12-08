@@ -67,7 +67,10 @@ class LeafClassificationProject:
         
         # Chargement des données
         train_data, test_data = self.data_loader.load_data()
-        
+
+        # Réference labels vers ids pour visualisation d'images mal classifiées
+        self.data_loader.build_species_to_images_mapping()
+
         # Préparation des features et target
         X, y = self.data_loader.prepare_features_target()
         
@@ -101,12 +104,12 @@ class LeafClassificationProject:
         logger.info("=== INITIALISATION DES MODÈLES ===")
 
         model_configs = {
-            # 'random_forest': {'n_estimators': 100},
-            # 'svm': {'C': 1.0, 'kernel': 'rbf'},
-            # 'knn': {'n_neighbors': 5},
-            'logistic_regression': {'C': 1.0}#,
-            # 'mlp': {'hidden_layer_sizes': (100,)},
-            # 'naive_bayes': {'model_type': 'gaussian'},  # ✅ ajouté ici
+            'random_forest': {'n_estimators': 100},
+            'svm': {'C': 1.0, 'kernel': 'rbf'},
+            'knn': {'n_neighbors': 5},
+            'logistic_regression': {'C': 1.0},
+            'mlp': {'hidden_layer_sizes': (100,)},
+            'naive_bayes': {'model_type': 'gaussian'},  # ✅ ajouté ici
         }
 
         for model_name, params in model_configs.items():
@@ -283,6 +286,7 @@ class LeafClassificationProject:
                 y_proba = (
                     
                     model.predict_proba(self.X_test_processed)
+
                     if hasattr(model, "predict_proba")
                     else None
                 )
@@ -348,14 +352,10 @@ class LeafClassificationProject:
                     axis=1
                 )
 
-                # Sauvegarder CSV
+                # Sauvegarder predictions (déja triées)
                 pred_path = predictions_dir / f"{model_name}_per_image_predictions.csv"
                 predictions_df.to_csv(pred_path, index=False)
                 logger.info(f"Per-image predictions saved to {pred_path}")
-
-                # Sauvegarder predictions (déja triées)
-                pred_path = results_dir / f"{model_name}_per_image_predictions.csv"
-                predictions_df.to_csv(pred_path, index=False)
 
                 # Construire résumé des confusions (vrai → predit)
                 confusions = (
@@ -493,6 +493,7 @@ def main():
     best_model = results.iloc[0]
     print(f"\nMEILLEUR MODÈLE: {best_model['Modèle']}")
     print(f"Accuracy sur le test set: {best_model['Accuracy (Test)']:.4f}")
+
 
 if __name__ == "__main__":
     main()  
